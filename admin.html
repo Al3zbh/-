@@ -1,0 +1,21 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>إدارة مجلس السادة</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+<style>body{background:#15110d;color:#f3e9d2;font:16px/1.7 Cairo,sans-serif;max-width:640px;margin:auto;padding:16px}h1{color:#d9b25a}input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin:4px 0;background:#2a1d13;color:inherit;border:1px solid #d9b25a;border-radius:8px}article{border:3px double #d9b25a;padding:12px;margin:10px 0}a{color:#d9b25a}</style>
+<h1>♛ إدارة الأسئلة</h1>
+<input id="pw" type="password" placeholder="كلمة مرور الإدارة">
+<select id="cat"><option value="all">جميع الفئات</option><option>كرة قدم</option><option>تاريخ</option><option>جغرافيا</option><option>سينما</option><option>أنيميشن</option><option>معلومات عامة</option><option>علوم</option><option>الثقافة السعودية</option><option>الثقافة العربية</option><option>معالم</option></select>
+<select id="type"><option value="منوع">منوع<option value="one">اختيار من متعدد (إجابة واحدة)<option value="multi">اختيارات متعددة<option value="text">كتابي<option value="near">الأقرب</select>
+<input id="dif" type="number" min="1" max="8.5" step="0.5" value="3" aria-label="الصعوبة">
+<input id="n" type="number" min="1" max="200" value="5" aria-label="العدد">
+<button id="gen">توليد بالذكاء الاصطناعي</button><button id="ref">عرض بانتظار الاعتماد</button><p id="msg"></p><div id="list"></div>
+<script src="config.js"></script><script src="bank.js"></script><script>
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+async function call(body){if(!window.CONFIG.SB_URL||!window.CONFIG.SB_KEY)throw Error('أضف بيانات Supabase في config.js');const r=await fetch(window.CONFIG.SB_URL+'/functions/v1/admin-ai',{method:'POST',headers:{'content-type':'application/json','x-admin-password':encodeURIComponent($('pw').value)},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'خطأ '+r.status);return d}
+async function list(){const {rows}=await call({action:'list'});$('list').innerHTML=rows.map(({id,q,source})=>`<article><b>${esc(q[3])}</b><p>${esc(q[1])}، صعوبة ${esc(q[2])}</p><p>الإجابة: ${esc(q[0]=='text'?q[4].join('، '):q[0]=='near'?q[5]+' (الهامش '+q[4]+')':q[5].map(i=>q[4][i]).join('، '))}</p>${q[0]=='one'||q[0]=='multi'?`<p>الخيارات: ${esc(q[4].join('، '))}</p>`:''}<p>${esc(q[6])}</p><a href="${esc(source)}" target="_blank" rel="noopener">المصدر</a><button onclick="review(${id},true,this)">قبول</button><button onclick="review(${id},false,this)">رفض</button></article>`).join('')||'<p>لا توجد أسئلة معلقة</p>'}
+const fail=e=>$('msg').textContent=e.message;
+async function review(id,ok,b){try{await call({action:'review',id,ok});b.parentNode.remove()}catch(e){fail(e)}}
+$('ref').onclick=()=>list().catch(fail);
+$('gen').onclick=async()=>{$('gen').disabled=true;let left=Math.min(200,Math.max(1,+$('n').value||200)),added=0,done=0;const no=[];
+try{while(left>0){const batch=Math.min(5,left);$('msg').textContent=`جارٍ توليد ومراجعة الدفعة ${Math.ceil((done+batch)/5)}… (${done} من ${Math.min(200,+$('n').value||200)})`;const c=$('cat').value,d=await call({action:'generate',category:c,type:$('type').value,difficulty:+$('dif').value,n:batch,existing:BANK.filter(q=>c==='all'||q[1]===c).map(q=>q[3])});added+=d.added;no.push(...(d.rejected||[]));left-=batch;done+=batch}
+$('msg').textContent=`أضيف ${added} للمعاينة. المرفوض: ${no.join(' | ')||'لا شيء'}`;await list()}catch(e){fail(e)}$('gen').disabled=false};
+</script>

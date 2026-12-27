@@ -1,0 +1,112 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مجلس السادة | THE ROYALS</title>
+<link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#15110d;color:#f3e9d2;font:17px/1.7 Tajawal,sans-serif;text-align:center}
+main{max-width:640px;margin:auto;padding:16px}h1,h2{font-family:'Aref Ruqaa',serif;color:#d9b25a;margin:8px}h1{font-size:52px}
+.card{background:#2a1d13;border:3px double #d9b25a;border-radius:120px 120px 10px 10px;padding:44px 16px 18px;margin:12px 0}
+button,input,select{font:inherit;width:100%;box-sizing:border-box;margin:5px 0;padding:11px;border-radius:8px;border:1px solid #8a6d32;background:#1d1610;color:inherit}
+button{cursor:pointer;font-weight:700}button.g,button.on{background:#d9b25a;color:#15110d}button:disabled{opacity:.5}
+.row{display:flex;gap:8px}.opt.on{outline:2px solid #f3e9d2;transform:translateY(-1px)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #f3e9d2;outline-offset:2px}@media(max-width:480px){h1{font-size:42px}.card{border-radius:70px 70px 10px 10px;padding:32px 12px 16px}.row{gap:4px}.row h2{font-size:19px}b.t{font-size:34px}}.ok{color:#8fd19e}.no{color:#e58b80}b.t{font-size:44px;color:#d9b25a}input[type=checkbox]{width:auto}
+</style><main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="bank.js"></script>
+<script>
+let {SB_URL='',SB_KEY=''}=window.CONFIG||{};SB_URL=SB_URL.trim().replace(/\/+$/,'');SB_KEY=SB_KEY.trim();
+const TITLES=[[20,'تعزي'],[45,'جازاني'],[70,'أمير'],[90,'سيد'],[100,'ملك']];
+// [النوع, الفئة, الصعوبة, السؤال, الخيارات أو الإجابات المقبولة, الصحيح, التفسير]
+const BANK=window.BANK;
+const pts=d=>d<=2?100:d<=3.5?200:d<=5?300:d<=6.5?450:d<=7.5?600:800;
+const norm=s=>String(s).toLowerCase().replace(/[\u064B-\u065F\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/[ىئ]/g,'ي').replace(/ؤ/g,'و').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[^a-z0-9\u0621-\u064A ]+/g,' ').trim().split(/\s+/).map(w=>w.replace(/^ال(?=..)/,'')).join(' ');
+function dist(a,b){let r=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=r[0];r[0]=i;for(let j=1;j<=b.length;j++){const t=r[j];r[j]=Math.min(t+1,r[j-1]+1,p+(a[i-1]!=b[j-1]));p=t}}return r[b.length]}
+const match=(x,list)=>{const a=norm(x),s=v=>v.split(' ').sort().join(' ');return !!a&&list.some(l=>{const b=norm(l);const n=/\d/.test(b)?0:b.length>=9?2:b.length>=4?1:0;return dist(a,b)<=n||dist(s(a),s(b))<=n})};
+function points(q,v,max){if(v===null||v==='')return 0;if(q[0]=='near'){const g=Number(String(v).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/[,٬\s]/g,''));return isNaN(g)?0:Math.round(max*Math.max(0,1-Math.abs(g-q[5])/q[4])/10)*10}
+if(q[0]=='text')return match(v,q[4])?max:0;if(q[0]=='multi'){const chosen=[...new Set((Array.isArray(v)?v:[]).map(Number))];if(!chosen.length)return 0;const correct=q[5];const hits=chosen.filter(i=>correct.includes(i)).length;const misses=chosen.filter(i=>!correct.includes(i)).length;return Math.round(max*Math.max(0,(hits-misses)/correct.length));}return q[5].includes(+v)?max:0}
+
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const load=k=>{try{return JSON.parse(localStorage[k])}catch(e){return null}},save=(k,v)=>{try{localStorage[k]=JSON.stringify(v)}catch(e){}};
+const me=load('me')||{id:Math.random().toString(36).slice(2),n:''};save('me',me);
+let G=null,V=null,ch=null,host=true,pend=null,end=0,mute=false,ac;
+const beep=f=>{if(mute)return;try{ac=ac||new AudioContext;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.05;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.12)}catch(e){}};
+const title=(s,m)=>TITLES.find(t=>t[0]>=Math.round(m?s/m*100:0))?.[1]||'ملك';
+
+function home(){G=V=null;const h=load('hist')||[],top=[...h].sort((a,b)=>b.s-a.s)[0],old=load('game'),code=location.hash.slice(1);
+$('#app').innerHTML=`<h1>♛ مجلس السادة</h1><h2>THE ROYALS</h2><div class="card">
+<input id="a" placeholder="اسم الفريق الأول" value="الصقور"><input id="pa" placeholder="لاعبو الفريق الأول (افصل بفاصلة)">
+<input id="b" placeholder="اسم الفريق الثاني" value="الأسود"><input id="pb" placeholder="لاعبو الفريق الثاني">
+<select id="d"><option value="20">20 ثانية</option><option value="30" selected>30 ثانية</option><option value="40">40 ثانية</option></select>
+<select id="qn"><option value="20">20 سؤالاً</option><option value="42">42 سؤالاً</option><option value="60">60 سؤالاً</option></select>
+<button class="g" onclick="create('local')">لعب على جهاز واحد</button><button onclick="create('online')">إنشاء غرفة أونلاين</button>
+${old?'<button onclick="resume()">استئناف مباراتي</button>':''}</div>
+<div class="card"><input id="nm" placeholder="اسمك (ويمكنك إضافة رمز 🦅)" value="${esc(me.n)}"><input id="cd" placeholder="كود الغرفة" value="${esc(code)}"><button class="g" onclick="join()">انضمام</button></div>
+${top?`<h2>سجل الشرف</h2><p>الأعلى نقاطاً: ${esc(top.n)} (${top.s})</p>${h.slice(-5).reverse().map(x=>`<p>${esc(x.line)}</p>`).join('')}`:''}`}
+
+// نصف كتابي ونصف اختيار، مع تقديم ما لم يظهر سابقاً وتدوير الفئات
+function pick(n){const seen=load('seen')||[],age=q=>seen.indexOf(q[3]);
+const take=(list,k)=>{const by={};list.sort(()=>Math.random()-.5).sort((a,b)=>age(a)-age(b)).forEach(q=>(by[q[1]]=by[q[1]]||[]).push(q));const g=Object.values(by).sort(()=>Math.random()-.5),out=[];while(out.length<k&&g.some(x=>x.length))g.forEach(x=>{if(x.length&&out.length<k)out.push(x.shift())});return out};
+const t=take(BANK.filter(q=>q[0]=='text'),Math.ceil(n/2)),o=take(BANK.filter(q=>q[0]!='text'),n-t.length),all=[...t,...o].sort(()=>Math.random()-.5);
+const hard=all.reduce((a,b)=>b[2]>a[2]?b:a);all.splice(all.indexOf(hard),1);all.push(hard);
+save('seen',[...seen.filter(x=>!all.some(q=>q[3]==x)),...all.map(q=>q[3])].slice(-600));return all}
+function create(mode){if(mode=='online'&&(!SB_URL||!SB_KEY)){alert('للعب أونلاين أضف بيانات Supabase في config.js');return}const names=id=>$(id).value.split(/[,،]/).map(s=>s.trim()).filter(Boolean);
+const requested=+$('#qn').value,qs=pick(Math.min(requested,BANK.length)),mid=qs.map((q,i)=>i);
+G={qs,questionCount:qs.length,mode,code:mode=='online'?Math.random().toString(36).slice(2,7).toUpperCase():'',dur:+$('#d').value,order:mid,i:0,phase:'lobby',max:0,turn:0,ans:[null,null],steal:[0,0],used:[0,0],players:[],
+teams:['#a','#b'].map((id,k)=>({n:$(id).value||'فريق '+(k+1),s:0,r:0,m:names(k?'#pb':'#pa')})),stats:{}};
+host=true;if(mode=='online'){if(!connect(G.code))return;sync()}else{G.phase='hand';sync()}}
+function resume(){G=load('game');G.qs=G.qs||BANK;host=true;if(G.mode=='online'&&!connect(G.code))return;if(G.phase=='q')G.end=Date.now()+G.dur*1000;sync()}
+
+function connect(code){if(!SB_URL){alert('للعب أونلاين أضف بيانات Supabase في config.js');return false}
+if(ch)ch.unsubscribe();ch=supabase.createClient(SB_URL,SB_KEY).channel('royals-'+code,{config:{broadcast:{self:false}}});
+ch.on('broadcast',{event:'m'},({payload:m})=>{
+ if(host){if(m.k=='hello'){let p=G.players.find(p=>p.id==m.id);if(!p)G.players.push(p={id:m.id,n:String(m.n).slice(0,24),t:G.players.length%2});sync()}
+  if(m.k=='ans'){const p=G.players.find(p=>p.id==m.id);if(p&&m.i==G.i)answer(p.t,m.v,m.steal,p.n)}}
+ else if(m.k=='state'){V=m.v;end=Date.now()+V.left;render()}
+}).subscribe(s=>{if(s=='SUBSCRIBED'){host?sync():send({k:'hello',id:me.id,n:me.n})}});return true}
+const send=p=>ch&&ch.send({type:'broadcast',event:'m',payload:p});
+function join(){me.n=$('#nm').value.trim();const c=$('#cd').value.trim().toUpperCase();if(!me.n||!c)return alert('اكتب اسمك وكود الغرفة');save('me',me);host=false;if(!connect(c))return;location.hash=c;
+$('#app').innerHTML='<h2>بانتظار المضيف…</h2><button onclick="send({k:\'hello\',id:me.id,n:me.n})">إعادة الاتصال</button>'}
+document.addEventListener('visibilitychange',()=>{if(!host&&!document.hidden)send({k:'hello',id:me.id,n:me.n})});
+
+// المضيف هو الحكم: يبني نسخة عامة لا تحوي الإجابات قبل انتهاء السؤال
+function sync(){const q=G.qs[G.order[G.i]],rev=G.phase=='rev';
+V={...G,order:0,qs:0,questionCount:G.order.length,ans:rev?G.ans:G.ans.map(a=>a&&{lock:1}),left:Math.max(0,(G.end||0)-Date.now()),
+q:['q','rev'].includes(G.phase)?{type:q[0],cat:q[1],d:q[2],text:q[3],opts:/one|multi/.test(q[0])?q[4]:null}:null,
+pre:q&&{cat:q[1],d:q[2]},sol:rev?{a:q[0]=='text'?q[4][0]:q[0]=='near'?q[5]:q[5].map(i=>q[4][i]).join('، '),why:q[6]}:null};
+end=G.end||0;save('game',G);if(G.mode=='online')send({k:'state',v:V});render()}
+const qmax=()=>pts(G.qs[G.order[G.i]][2])*(G.i==G.order.length-1?2:1);
+function start(){G.phase='q';G.end=Date.now()+G.dur*1000;sync()}
+function answer(t,v,steal,by){if(G.phase!='q'||G.ans[t])return;G.ans[t]={v,by,steal:steal&&!G.used[t]};beep(520);
+ if(G.ans[0]&&G.ans[1])return reveal();if(G.mode=='local'){G.turn=1-t;G.phase='hand'}sync()}
+function reveal(){const q=G.qs[G.order[G.i]],m=qmax();G.ans=G.ans.map(a=>a||{v:null});G.max+=m;
+ G.ans.forEach((a,t)=>{a.p=points(q,a.v,m);if(a.steal)G.used[t]=1});G.res=1;G.phase='rev';apply(1);beep(G.ans[0].p+G.ans[1].p?880:200);sync()}
+function apply(sign){G.ans.forEach((a,t)=>{a.got=sign>0?a.p+(a.steal&&a.p&&!G.ans[1-t].p?qmax():0):a.got;const T=G.teams[t];T.s+=sign*a.got;T.r+=sign*(a.p>0);if(a.by)G.stats[a.by]=(G.stats[a.by]||0)+sign*a.got})}
+function judge(t){apply(-1);const a=G.ans[t];a.p=a.p?0:qmax();apply(1);sync()}
+function next(){if(G.i==G.order.length-1){G.phase='end';const [x,y]=G.teams,w=x.s>=y.s?x:y,h=load('hist')||[];h.push({n:w.n,s:w.s,line:`${x.n} ${x.s} - ${y.s} ${y.n}`});save('hist',h)}else{G.i++;G.ans=[null,null];G.turn=G.i%2;G.phase=G.mode=='local'?'hand':'ready'}sync()}
+function move(id){const p=G.players.find(p=>p.id==id);p.t=1-p.t;sync()}
+function lock(t){const v=V.q.opts?pend:$('#in').value.trim();if(v===null||v===''||(Array.isArray(v)&&!v.length))return;const s=$('#st')?.checked;pend=null;
+ if(host)answer(t,v,s,G.mode=='local'?$('#who')?.value:me.n);else{send({k:'ans',id:me.id,i:V.i,v,steal:s});$('#lk').textContent='أُرسلت';$('#lk').disabled=true}}
+let shown='';
+function render(){const v=V,T=v.teams,p=v.players.find(p=>p.id==me.id),my=v.mode=='local'?v.turn:p?.t;
+ const key=[v.i,v.phase,v.turn,my,!!v.ans[my]].join();if(key==shown&&v.phase=='q'&&$('#in,.opt'))return;shown=key;pend=null;
+ let h=`<div class="row">${T.map(t=>`<div style="flex:1"><h2>${esc(t.n)}</h2><b class="t">${t.s}</b><br>${title(t.s,v.max)}</div>`).join('')}</div>`;
+ const hb=(label,fn)=>host?`<button class="g" onclick="${fn}">${label}</button>`:'<p>بانتظار المضيف…</p>';
+ if(v.phase=='lobby'){h+=`<div class="card"><h2>كود الغرفة: ${v.code}</h2><p dir="ltr">${location.origin}/#${v.code}</p>${v.players.map(p=>`<button ${host?`onclick="move('${esc(p.id)}')"`:'disabled'}>${esc(p.n)} ← ${esc(T[p.t].n)}</button>`).join('')}${host?`<button onclick="addMe()">ألعب أنا أيضاً</button>`:''}${hb('ابدأ المباراة','start()')}</div>`}
+ else if(v.phase=='end'){const w=T[0].s==T[1].s?null:T[0].s>T[1].s?0:1,best=Object.entries(v.stats).sort((a,b)=>b[1]-a[1])[0];
+  h+=`<div class="card"><h1>${w===null?'تعادل! العرش ينتظر':'👑 '+esc(T[w].n)}</h1>${w===null?'':`<p>اعتلى ${esc(T[w].n)} العرش، وعلى ${esc(T[1-w].n)} تقديم الولاء!</p>`}${T.map(t=>`<p>${esc(t.n)}: ${t.s} نقطة، ${Math.round(t.r/ (v.questionCount||42) *100)}% صحيحة، لقبه ${title(t.s,v.max)}</p>`).join('')}${best?`<p>أفضل لاعب: ${esc(best[0])}</p>`:''}<button class="g" onclick="localStorage.removeItem('game');location.hash='';location.reload()">مباراة جديدة</button></div>`}
+ else{h+=`<div class="card"><p>سؤال ${v.i+1}/${v.questionCount}، ${esc(v.pre.cat)}، صعوبة ${v.pre.d}، ${pts(v.pre.d)*(v.i==v.questionCount-1?2:1)} نقطة</p>${v.i==v.questionCount-1?'<h2>👑 سؤال العرش (مضاعف)</h2>':v.i==9?'<h2>⚡ تحدي المفاجأة</h2>':''}`;
+  if(v.phase=='hand')h+=`<h2>مرّروا الجهاز إلى ${esc(T[v.turn].n)}</h2><button class="g" onclick="start()">نحن جاهزون</button>`;
+  else if(v.phase=='ready')h+=hb('اعرض السؤال','start()');
+  else{h+=`<h2>${esc(v.q.text)}</h2>`;
+   if(v.phase=='q'){h+=`<b class="t" id="clk"></b>`;
+    if(my===undefined)h+='<p>أنت مشاهد</p>';else if(v.ans[my])h+='<p>ثبّت فريقك إجابته</p>';
+    else h+=`<p>إجابة ${esc(T[my].n)}</p>`+(v.q.opts?(v.q.type=='multi'?v.q.opts.map((o,i)=>`<button class="opt" onclick="pend=pend||[];pend.includes(${i})?pend=pend.filter(x=>x!==${i}):pend.push(${i});this.classList.toggle('on')">${esc(o)}</button>`).join('')+`<small>يمكن اختيار أكثر من إجابة.</small>`:v.q.opts.map((o,i)=>`<button class="opt" onclick="pend=${i};document.querySelectorAll('.opt').forEach(b=>b.classList.remove('on'));this.classList.add('on')">${esc(o)}</button>`).join('')):`<input id="in" autocomplete="off" ${v.q.type=='near'?'inputmode="numeric"':''} placeholder="${v.q.type=='near'?'اكتب رقماً (الأقرب يكسب أكثر)':'اكتب الإجابة'}">`)
+    +(v.mode=='local'&&T[my].m.length?`<select id="who">${T[my].m.map(n=>`<option>${esc(n)}</option>`).join('')}</select>`:'')+(v.used[my]?'':'<label><input type="checkbox" id="st"> سرقة: نقاط إضافية إن أصبتم وأخطأ الخصم (مرة واحدة)</label>')+`<button class="g" id="lk" onclick="lock(${my})">تثبيت الإجابة</button>`}
+   else{h+=`<h2 class="ok">${esc(v.sol.a)}</h2><p>${esc(v.sol.why)}</p>`+v.ans.map((a,t)=>`<p class="${a.got?'ok':'no'}">${esc(T[t].n)}: ${esc(a.v===null?'لا إجابة':v.q.opts?(Array.isArray(a.v)?a.v.map(i=>v.q.opts[i]).join('، '):v.q.opts[a.v]):a.v)} (+${a.got})</p>${host&&v.q.type=='text'&&a.v?`<button onclick="judge(${t})">المضيف: ${a.p?'رفض':'قبول'} إجابة ${esc(T[t].n)}</button>`:''}`).join('')+hb(v.i==v.questionCount-1?'لوحة الشرف':'السؤال التالي','next()')}}
+  h+='</div>'}
+ $('#app').innerHTML=h+`<button onclick="mute=!mute">تشغيل/كتم الصوت</button>`;tick()}
+function addMe(){const n=prompt('اسمك',me.n);if(!n)return;me.n=n;save('me',me);if(!G.players.some(p=>p.id==me.id))G.players.push({id:me.id,n,t:0});sync()}
+function tick(){const c=$('#clk');if(!c)return;const s=Math.max(0,Math.ceil((end-Date.now())/1000));if(c.textContent!=s&&s<=5&&s)beep(660);c.textContent=s;
+ if(!s&&host&&G.phase=='q'){if(G.mode=='local'){const t=G.turn,x=$('#in');answer(t,(V.q.opts?pend:x?.value.trim())??'',$('#st')?.checked);pend=null}else reveal()}}
+setInterval(tick,250);home();
+if(SB_URL&&SB_KEY)fetch(SB_URL+'/rest/v1/questions?select=q&status=eq.approved&limit=1000',{headers:{apikey:SB_KEY}}).then(x=>x.ok?x.json():[]).then(rows=>{const have=new Set(BANK.map(q=>norm(q[3])));rows.forEach(x=>{if(!have.has(norm(x.q[3])))BANK.push(x.q)})}).catch(()=>{});
+</script>
